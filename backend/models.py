@@ -26,3 +26,27 @@ class Location(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     code: Mapped[str] = mapped_column(String(20), unique=True, index=True)
     description: Mapped[str] = mapped_column(String(100), default="")
+
+
+from sqlalchemy import CheckConstraint, Float
+
+
+class Product(Base):
+    __tablename__ = "products"
+    __table_args__ = (
+        CheckConstraint("unit_price >= 0", name="ck_product_price_nonneg"),
+        CheckConstraint("quantity >= 0", name="ck_product_quantity_nonneg"),
+        CheckConstraint("reorder_level >= 0", name="ck_product_reorder_nonneg"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    sku: Mapped[str] = mapped_column(String(20), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(100))
+    unit_price: Mapped[float] = mapped_column(Float)
+    quantity: Mapped[int] = mapped_column(Integer, default=0)
+    reorder_level: Mapped[int] = mapped_column(Integer, default=10)
+    location_id: Mapped[int] = mapped_column(ForeignKey("locations.id"))
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    location: Mapped[Location] = relationship(back_populates="products")
