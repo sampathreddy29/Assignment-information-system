@@ -51,6 +51,7 @@ class Product(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     location: Mapped[Location] = relationship(back_populates="products")
+    movements: Mapped[list["StockMovement"]] = relationship(back_populates="product")
 
 
 
