@@ -26,6 +26,7 @@ class Location(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     code: Mapped[str] = mapped_column(String(20), unique=True, index=True)
     description: Mapped[str] = mapped_column(String(100), default="")
+    products: Mapped[list["Product"]] = relationship(back_populates="location")
 
 
 from sqlalchemy import CheckConstraint, Float
@@ -50,3 +51,23 @@ class Product(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     location: Mapped[Location] = relationship(back_populates="products")
+
+
+
+class StockMovement(Base):
+    __tablename__ = "stock_movements"
+    __table_args__ = (
+        CheckConstraint("quantity > 0", name="ck_movement_quantity_positive"),
+        CheckConstraint("movement_type IN ('IN', 'OUT')", name="ck_movement_type"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    movement_type: Mapped[str] = mapped_column(String(3))
+    quantity: Mapped[int] = mapped_column(Integer)
+    note: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    product: Mapped[Product] = relationship(back_populates="movements")
+    user: Mapped[User] = relationship()
