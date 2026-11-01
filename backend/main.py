@@ -99,3 +99,48 @@ def create_location(
     db.add(location)
     db.commit()
     return location
+
+
+from fastapi import Response
+
+
+@app.put("/locations/{location_id}", response_model=LocationOut)
+def update_location(
+    location_id: int,
+    data: LocationIn,
+    db: Session = Depends(get_db),
+    _m: User = Depends(require_manager),
+):
+    location = db.get(Location, location_id)
+    if location is None:
+        raise HTTPException(404, "Location not found")
+    clash = db.scalar(
+        select(Location).where(Location.code == data.code, Location.id != location_id)
+    )
+    if clash:
+        raise HTTPException(409, "Location code already exists")
+    location.code = data.code
+    location.description = data.description
+    db.commit()
+    return location
+
+
+@app.delete("/locations/{location_id}", status_code=204)
+def delete_location(
+    location_id: int,
+    db: Session = Depends(get_db),
+    _m: User = Depends(require_manager),
+):
+    location = db.get(Location, location_id)
+    if location is None:
+        raise HTTPException(404, "Location not found")
+    count = db.scalar(
+        select(func.count(Product.id)).where(Product.location_id == location_id)
+    )
+    if count:
+        raise HTTPException(
+            409, f"Cannot delete: {count} product(s) are stored in this location"
+        )
+    db.delete(location)
+    db.commit()
+    return Response(status_code=204)
