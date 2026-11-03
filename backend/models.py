@@ -72,3 +72,8 @@ class StockMovement(Base):
 
     product: Mapped[Product] = relationship(back_populates="movements")
     user: Mapped[User] = relationship()
+
+
+    @property
+    def location_code(self) -> str:
+        return self.location.code
