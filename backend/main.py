@@ -248,3 +248,53 @@ def create_product(
         db.rollback()
         raise HTTPException(409, "Could not save product (integrity error)")
     return load_product(db, product.id)
+
+
+
+
+@app.put("/products/{product_id}", response_model=ProductOut)
+def update_product(
+    product_id: int,
+    data: ProductUpdate,
+    db: Session = Depends(get_db),
+    _m: User = Depends(require_manager),
+):
+    product = db.get(Product, product_id)
+    if product is None:
+        raise HTTPException(404, "Product not found")
+    if db.get(Location, data.location_id) is None:
+        raise HTTPException(400, "Location does not exist")
+    clash = db.scalar(
+        select(Product).where(Product.sku == data.sku, Product.id != product_id)
+    )
+    if clash:
+        raise HTTPException(409, "A product with this SKU already exists")
+    for field, value in data.model_dump().items():
+        setattr(product, field, value)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Could not save product (integrity error)")
+    return load_product(db, product_id)
+
+
+@app.delete("/products/{product_id}", status_code=204)
+def delete_product(
+    product_id: int,
+    db: Session = Depends(get_db),
+    _m: User = Depends(require_manager),
+):
+    product = db.get(Product, product_id)
+    if product is None:
+        raise HTTPException(404, "Product not found")
+    count = db.scalar(
+        select(func.count(StockMovement.id)).where(StockMovement.product_id == product_id)
+    )
+    if count:
+        raise HTTPException(
+            409, f"Cannot delete: product has {count} stock movement(s) on record"
+        )
+    db.delete(product)
+    db.commit()
+    return Response(status_code=204)
