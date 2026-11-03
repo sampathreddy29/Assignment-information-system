@@ -13,6 +13,25 @@ from database import get_db
 from models import User, Location
 from schemas import TokenOut, UserCreate, UserLogin, UserOut, LocationIn, LocationOut
 
+from sqlalchemy.exc import IntegrityError
+
+from models import StockMovement
+
+from typing import Literal
+
+from sqlalchemy.orm import contains_eager, joinedload
+
+from models import Product
+from schemas import ProductCreate, ProductOut, ProductUpdate
+
+SORT_COLUMNS = {
+    "sku": Product.sku,
+    "name": Product.name,
+    "location": Location.code,
+    "unit_price": Product.unit_price,
+    "quantity": Product.quantity,
+    "reorder_level": Product.reorder_level,
+}
 
 
 @asynccontextmanager
@@ -144,3 +163,88 @@ def delete_location(
     db.delete(location)
     db.commit()
     return Response(status_code=204)
+
+
+
+
+def load_product(db: Session, product_id: int) -> Product | None:
+    return db.scalar(
+        select(Product)
+        .options(joinedload(Product.location))
+        .where(Product.id == product_id)
+    )
+
+
+@app.get("/products", response_model=list[ProductOut])
+def list_products(
+    q: str | None = None,
+    location_id: int | None = None,
+    low_only: bool = False,
+    sort_by: Literal[
+        "sku", "name", "location", "unit_price", "quantity", "reorder_level"
+    ] = "name",
+    order: Literal["asc", "desc"] = "asc",
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    stmt = (
+        select(Product)
+        .join(Product.location)
+        .options(contains_eager(Product.location))
+    )
+    if q and q.strip():
+        like = f"%{q.strip()}%"
+        stmt = stmt.where(or_(Product.name.ilike(like), Product.sku.ilike(like)))
+    if location_id:
+        stmt = stmt.where(Product.location_id == location_id)
+    if low_only:
+        stmt = stmt.where(Product.quantity <= Product.reorder_level)
+    column = SORT_COLUMNS[sort_by]
+    stmt = stmt.order_by(column.desc() if order == "desc" else column.asc())
+    return db.scalars(stmt).all()
+
+
+
+
+
+@app.get("/products/{product_id}", response_model=ProductOut)
+def get_product(
+    product_id: int,
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    product = load_product(db, product_id)
+    if product is None:
+        raise HTTPException(404, "Product not found")
+    return product
+
+
+@app.post("/products", response_model=ProductOut, status_code=201)
+def create_product(
+    data: ProductCreate,
+    db: Session = Depends(get_db),
+    manager: User = Depends(require_manager),
+):
+    if db.get(Location, data.location_id) is None:
+        raise HTTPException(400, "Location does not exist")
+    if db.scalar(select(Product).where(Product.sku == data.sku)):
+        raise HTTPException(409, "A product with this SKU already exists")
+    product = Product(**data.model_dump(), created_by=manager.id)
+    db.add(product)
+    try:
+        db.flush()
+        if data.quantity > 0:
+            db.add(
+                StockMovement(
+                    product_id=product.id,
+                    user_id=manager.id,
+                    movement_type="IN",
+                    quantity=data.quantity,
+                    note="Initial stock",
+                )
+            )
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Could not save product (integrity error)")
+    return load_product(db, product.id)
