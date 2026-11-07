@@ -4,6 +4,11 @@ import re
 
 from pydantic import field_validator
 
+
+from datetime import datetime
+from typing import Literal
+
+
 CODE_RE = re.compile(r"^[A-Z0-9-]+$")
 
 class UserCreate(BaseModel):
@@ -108,3 +113,30 @@ class ProductOut(BaseModel):
     reorder_level: int
     location_id: int
     location_code: str
+
+
+
+
+class MovementIn(BaseModel):
+    product_id: int = Field(gt=0)
+    movement_type: Literal["IN", "OUT"]
+    quantity: int = Field(gt=0, le=1000000)
+    note: str = Field(default="", max_length=200)
+
+    @field_validator("note")
+    @classmethod
+    def strip_note(cls, v: str) -> str:
+        return v.strip()
+
+
+class MovementOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    product_id: int
+    product_sku: str
+    product_name: str
+    movement_type: str
+    quantity: int
+    note: str
+    username: str
+    created_at: datetime

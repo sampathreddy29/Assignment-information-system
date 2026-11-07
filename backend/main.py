@@ -24,6 +24,10 @@ from sqlalchemy.orm import contains_eager, joinedload
 from models import Product
 from schemas import ProductCreate, ProductOut, ProductUpdate
 
+from models import StockMovement
+from schemas import MovementIn, MovementOut
+
+
 SORT_COLUMNS = {
     "sku": Product.sku,
     "name": Product.name,
@@ -298,3 +302,33 @@ def delete_product(
     db.delete(product)
     db.commit()
     return Response(status_code=204)
+
+
+
+
+
+def load_movement(db: Session, movement_id: int) -> StockMovement | None:
+    return db.scalar(
+        select(StockMovement)
+        .options(joinedload(StockMovement.product), joinedload(StockMovement.user))
+        .where(StockMovement.id == movement_id)
+    )
+
+
+@app.get("/movements", response_model=list[MovementOut])
+def list_movements(
+    product_id: int | None = None,
+    movement_type: Literal["IN", "OUT"] | None = None,
+    limit: int = 200,
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    stmt = select(StockMovement).options(
+        joinedload(StockMovement.product), joinedload(StockMovement.user)
+    )
+    if product_id:
+        stmt = stmt.where(StockMovement.product_id == product_id)
+    if movement_type:
+        stmt = stmt.where(StockMovement.movement_type == movement_type)
+    stmt = stmt.order_by(StockMovement.id.desc()).limit(max(1, min(limit, 500)))
+    return db.scalars(stmt).all()
