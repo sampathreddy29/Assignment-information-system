@@ -332,3 +332,39 @@ def list_movements(
         stmt = stmt.where(StockMovement.movement_type == movement_type)
     stmt = stmt.order_by(StockMovement.id.desc()).limit(max(1, min(limit, 500)))
     return db.scalars(stmt).all()
+
+
+
+@app.post("/movements", response_model=MovementOut, status_code=201)
+def record_movement(
+    data: MovementIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    product = db.get(Product, data.product_id)
+    if product is None:
+        raise HTTPException(404, "Product not found")
+
+    if data.movement_type == "OUT":
+        if data.quantity > product.quantity:
+            raise HTTPException(
+                409, f"Insufficient stock: only {product.quantity} unit(s) available"
+            )
+        product.quantity -= data.quantity
+    else:
+        product.quantity += data.quantity
+
+    movement = StockMovement(
+        product_id=product.id,
+        user_id=user.id,
+        movement_type=data.movement_type,
+        quantity=data.quantity,
+        note=data.note,
+    )
+    db.add(movement)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Could not record movement (integrity error)")
+    return load_movement(db, movement.id)
