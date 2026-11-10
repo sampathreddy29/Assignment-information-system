@@ -28,6 +28,15 @@ from models import StockMovement
 from schemas import MovementIn, MovementOut
 
 
+from fastapi.middleware.cors import CORSMiddleware
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origin_regex=r"^http://(localhost|127\.0\.0\.1)(:\d+)?$",
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 SORT_COLUMNS = {
     "sku": Product.sku,
     "name": Product.name,
