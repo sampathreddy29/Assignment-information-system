@@ -368,3 +368,71 @@ def record_movement(
         db.rollback()
         raise HTTPException(409, "Could not record movement (integrity error)")
     return load_movement(db, movement.id)
+
+
+
+
+@app.get("/reports/summary")
+def summary_report(db: Session = Depends(get_db), _m: User = Depends(require_manager)):
+    totals = db.execute(
+        select(
+            func.count(Product.id),
+            func.coalesce(func.sum(Product.quantity), 0),
+            func.coalesce(func.sum(Product.quantity * Product.unit_price), 0.0),
+        )
+    ).one()
+
+    out_of_stock = db.scalar(
+        select(func.count(Product.id)).where(Product.quantity == 0)
+    )
+
+    by_location = db.execute(
+        select(
+            Location.code,
+            func.count(Product.id),
+            func.coalesce(func.sum(Product.quantity), 0),
+            func.coalesce(func.sum(Product.quantity * Product.unit_price), 0.0),
+        )
+        .outerjoin(Product, Product.location_id == Location.id)
+        .group_by(Location.id)
+        .order_by(Location.code)
+    ).all()
+
+    movement_rows = db.execute(
+        select(
+            StockMovement.movement_type,
+            func.coalesce(func.sum(StockMovement.quantity), 0),
+        ).group_by(StockMovement.movement_type)
+    ).all()
+    moved = {r[0]: r[1] for r in movement_rows}
+
+    low_stock = db.scalars(
+        select(Product)
+        .options(joinedload(Product.location))
+        .where(Product.quantity <= Product.reorder_level)
+        .order_by(Product.quantity.asc(), Product.name.asc())
+    ).all()
+
+    return {
+        "total_products": totals[0],
+        "total_units": totals[1],
+        "inventory_value": round(totals[2], 2),
+        "out_of_stock": out_of_stock,
+        "units_in": moved.get("IN", 0),
+        "units_out": moved.get("OUT", 0),
+        "by_location": [
+            {"location": r[0], "products": r[1], "units": r[2], "value": round(r[3], 2)}
+            for r in by_location
+        ],
+        "low_stock": [
+            {
+                "id": p.id,
+                "sku": p.sku,
+                "name": p.name,
+                "location": p.location.code,
+                "quantity": p.quantity,
+                "reorder_level": p.reorder_level,
+            }
+            for p in low_stock
+        ],
+    }
