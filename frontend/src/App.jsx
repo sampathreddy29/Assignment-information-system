@@ -1,6 +1,10 @@
 import { useState } from "react";
 import { clearSession, getSavedUser, getToken } from "./api.js";
 import Auth from "./Auth.jsx";
+import Locations from "./Locations.jsx";
+import Products from "./Products.jsx";
+
+
 
 const TABS = {
   manager: [
@@ -66,7 +70,9 @@ export default function App() {
       </nav>
 
       <main className="content">
-        <p className="muted">Content for {tab} goes here.</p>
+        {tab === "locations" && user.role === "manager" && <Locations />}
+        {tab === "products" && <Products user={user} />}
+
       </main>
     </div>
   );
