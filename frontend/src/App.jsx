@@ -5,6 +5,10 @@ import Locations from "./Locations.jsx";
 import Products from "./Products.jsx";
 
 import Movements from "./Movements.jsx";
+import Users from "./Users.jsx";
+
+import Report from "./Report.jsx";
+
 
 const TABS = {
   manager: [
@@ -73,6 +77,9 @@ export default function App() {
         {tab === "locations" && user.role === "manager" && <Locations />}
         {tab === "products" && <Products user={user} />}
         {tab === "movements" && <Movements />}
+        {tab === "users" && user.role === "manager" && <Users user={user} />}
+        {tab === "report" && user.role === "manager" && <Report />}
+
 
       </main>
     </div>
