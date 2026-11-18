@@ -55,6 +55,36 @@ export default function Products({ user }) {
 
 
 
+const [q, setQ] = useState("");
+const [filterLoc, setFilterLoc] = useState("");
+const [lowOnly, setLowOnly] = useState(false);
+const [sortBy, setSortBy] = useState("name");
+const [order, setOrder] = useState("asc");
+
+// update loadProducts:
+function loadProducts() {
+  const params = new URLSearchParams();
+  params.set("sort_by", sortBy);
+  params.set("order", order);
+  if (q.trim()) params.set("q", q.trim());
+  if (filterLoc) params.set("location_id", filterLoc);
+  if (lowOnly) params.set("low_only", "true");
+
+  api("/products?" + params.toString())
+    .then(function (data) { setProducts(data); })
+    .catch(function (err) { setError(err.message); });
+}
+
+// update effect deps:
+useEffect(function () { loadProducts(); }, [q, filterLoc, lowOnly, sortBy, order]);
+
+function toggleSort(column) {
+  if (sortBy === column) setOrder(order === "asc" ? "desc" : "asc");
+  else { setSortBy(column); setOrder("asc"); }
+}
+
+
+
   function setField(name) {
     return function (e) {
     const next = Object.assign({}, form);
@@ -223,6 +253,35 @@ function handleSubmit(e) {
     )}
 
     {message && <p className="msg msg-ok">{message}</p>}
+
+
+
+
+
+<div className="toolbar">
+  <div className="field">
+    <label>Search</label>
+    <input placeholder="name or SKU" value={q} onChange={function (e) { setQ(e.target.value); }} />
+  </div>
+  <div className="field">
+    <label>Location</label>
+    <select value={filterLoc} onChange={function (e) { setFilterLoc(e.target.value); }}>
+      <option value="">All</option>
+      {locations.map(function (l) {
+        return <option key={l.id} value={l.id}>{l.code}</option>;
+      })}
+    </select>
+  </div>
+  <div className="field field-check">
+    <label>
+      <input type="checkbox" checked={lowOnly} onChange={function (e) { setLowOnly(e.target.checked); }} />{" "}
+      Low stock only
+    </label>
+  </div>
+</div>
+
+
+
 
 
       <div className="card">
