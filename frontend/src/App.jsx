@@ -4,7 +4,7 @@ import Auth from "./Auth.jsx";
 import Locations from "./Locations.jsx";
 import Products from "./Products.jsx";
 
-
+import Movements from "./Movements.jsx";
 
 const TABS = {
   manager: [
@@ -72,6 +72,7 @@ export default function App() {
       <main className="content">
         {tab === "locations" && user.role === "manager" && <Locations />}
         {tab === "products" && <Products user={user} />}
+        {tab === "movements" && <Movements />}
 
       </main>
     </div>
