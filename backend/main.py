@@ -20,7 +20,8 @@ from models import StockMovement
 from typing import Literal
 
 from sqlalchemy.orm import contains_eager, joinedload
-
+from sqlalchemy import or_
+from schemas import RoleUpdate
 from models import Product
 from schemas import ProductCreate, ProductOut, ProductUpdate
 
@@ -29,6 +30,18 @@ from schemas import MovementIn, MovementOut
 
 
 from fastapi.middleware.cors import CORSMiddleware
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    Base.metadata.create_all(bind=engine)
+    yield
+
+
+app = FastAPI(
+    title="Warehouse Management System",
+    lifespan=lifespan
+)
+
 
 app.add_middleware(
     CORSMiddleware,
