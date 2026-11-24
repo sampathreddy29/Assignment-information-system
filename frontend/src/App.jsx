@@ -85,8 +85,3 @@ export default function App() {
     </div>
   );
 }
-
-
-export default function Auth({ onLogin }) {
-  return <div>Auth coming soon</div>;
-}

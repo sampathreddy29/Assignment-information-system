@@ -60,15 +60,6 @@ SORT_COLUMNS = {
 }
 
 
-@asynccontextmanager
-async def lifespan(_app: FastAPI):
-    Base.metadata.create_all(bind=engine)
-    yield
-
-
-app = FastAPI(title="Warehouse Management System", lifespan=lifespan)
-
-
 
 @app.post("/auth/register", response_model=UserOut, status_code=201)
 def register(data: UserCreate, db: Session = Depends(get_db)):
