@@ -44,16 +44,6 @@ export default function Products({ user }) {
 
 
 
-  const EMPTY = {
-  sku: "",
-  name: "",
-  unit_price: "",
-  quantity: "",
-  reorder_level: "10",
-  location_id: "",
-};
-
-
 
 const [q, setQ] = useState("");
 const [filterLoc, setFilterLoc] = useState("");
@@ -61,7 +51,7 @@ const [lowOnly, setLowOnly] = useState(false);
 const [sortBy, setSortBy] = useState("name");
 const [order, setOrder] = useState("asc");
 
-// update loadProducts:
+
 function loadProducts() {
   const params = new URLSearchParams();
   params.set("sort_by", sortBy);
@@ -75,7 +65,7 @@ function loadProducts() {
     .catch(function (err) { setError(err.message); });
 }
 
-// update effect deps:
+
 useEffect(function () { loadProducts(); }, [q, filterLoc, lowOnly, sortBy, order]);
 
 function toggleSort(column) {

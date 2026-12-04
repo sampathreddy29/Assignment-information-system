@@ -1,6 +1,7 @@
+
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String
+from sqlalchemy import CheckConstraint, DateTime, Float, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from database import Base
@@ -16,7 +17,7 @@ class User(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     username: Mapped[str] = mapped_column(String(30), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255))
-    role: Mapped[str] = mapped_column(String(10), default="staff")
+    role: Mapped[str] = mapped_column(String(10), default="staff")  # manager | staff
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
@@ -26,10 +27,8 @@ class Location(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     code: Mapped[str] = mapped_column(String(20), unique=True, index=True)
     description: Mapped[str] = mapped_column(String(100), default="")
+
     products: Mapped[list["Product"]] = relationship(back_populates="location")
-
-
-from sqlalchemy import CheckConstraint, Float
 
 
 class Product(Base):
@@ -53,6 +52,9 @@ class Product(Base):
     location: Mapped[Location] = relationship(back_populates="products")
     movements: Mapped[list["StockMovement"]] = relationship(back_populates="product")
 
+    @property
+    def location_code(self) -> str:
+        return self.location.code
 
 
 class StockMovement(Base):
@@ -65,7 +67,7 @@ class StockMovement(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    movement_type: Mapped[str] = mapped_column(String(3))
+    movement_type: Mapped[str] = mapped_column(String(3))  # IN | OUT
     quantity: Mapped[int] = mapped_column(Integer)
     note: Mapped[str] = mapped_column(String(200), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
@@ -73,7 +75,14 @@ class StockMovement(Base):
     product: Mapped[Product] = relationship(back_populates="movements")
     user: Mapped[User] = relationship()
 
+    @property
+    def product_sku(self) -> str:
+        return self.product.sku
 
     @property
-    def location_code(self) -> str:
-        return self.location.code
+    def product_name(self) -> str:
+        return self.product.name
+
+    @property
+    def username(self) -> str:
+        return self.user.username

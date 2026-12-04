@@ -1,35 +1,37 @@
+
 from contextlib import asynccontextmanager
-
-from fastapi import FastAPI
-
-from database import Base, engine
-
-from fastapi import Depends, HTTPException
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
-
-from auth import create_token, hash_password, verify_password
-from database import get_db
-from models import User, Location
-from schemas import TokenOut, UserCreate, UserLogin, UserOut, LocationIn, LocationOut
-
-from sqlalchemy.exc import IntegrityError
-
-from models import StockMovement
-
 from typing import Literal
 
-from sqlalchemy.orm import contains_eager, joinedload
-from sqlalchemy import or_
-from schemas import RoleUpdate
-from models import Product
-from schemas import ProductCreate, ProductOut, ProductUpdate
-
-from models import StockMovement
-from schemas import MovementIn, MovementOut
-
-
+from fastapi import Depends, FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, contains_eager, joinedload
+
+from auth import (
+    create_token,
+    get_current_user,
+    hash_password,
+    require_manager,
+    verify_password,
+)
+from database import Base, engine, get_db
+from models import Location, Product, StockMovement, User
+from schemas import (
+    LocationIn,
+    LocationOut,
+    MovementIn,
+    MovementOut,
+    ProductCreate,
+    ProductOut,
+    ProductUpdate,
+    RoleUpdate,
+    TokenOut,
+    UserCreate,
+    UserLogin,
+    UserOut,
+)
+
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -37,11 +39,7 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(
-    title="Warehouse Management System",
-    lifespan=lifespan
-)
-
+app = FastAPI(title="Warehouse Management System", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -50,14 +48,22 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-SORT_COLUMNS = {
-    "sku": Product.sku,
-    "name": Product.name,
-    "location": Location.code,
-    "unit_price": Product.unit_price,
-    "quantity": Product.quantity,
-    "reorder_level": Product.reorder_level,
-}
+
+
+def load_product(db: Session, product_id: int) -> Product | None:
+    return db.scalar(
+        select(Product)
+        .options(joinedload(Product.location))
+        .where(Product.id == product_id)
+    )
+
+
+def load_movement(db: Session, movement_id: int) -> StockMovement | None:
+    return db.scalar(
+        select(StockMovement)
+        .options(joinedload(StockMovement.product), joinedload(StockMovement.user))
+        .where(StockMovement.id == movement_id)
+    )
 
 
 
@@ -82,9 +88,6 @@ def login(data: UserLogin, db: Session = Depends(get_db)):
     if user is None or not verify_password(data.password, user.password_hash):
         raise HTTPException(401, "Invalid username or password")
     return TokenOut(access_token=create_token(user), user=user)
-
-
-from auth import get_current_user, require_manager
 
 
 @app.get("/auth/me", response_model=UserOut)
@@ -115,7 +118,6 @@ def set_user_role(
 
 
 
-
 @app.get("/locations", response_model=list[LocationOut])
 def list_locations(
     db: Session = Depends(get_db), _user: User = Depends(get_current_user)
@@ -135,9 +137,6 @@ def create_location(
     db.add(location)
     db.commit()
     return location
-
-
-from fastapi import Response
 
 
 @app.put("/locations/{location_id}", response_model=LocationOut)
@@ -183,13 +182,14 @@ def delete_location(
 
 
 
-
-def load_product(db: Session, product_id: int) -> Product | None:
-    return db.scalar(
-        select(Product)
-        .options(joinedload(Product.location))
-        .where(Product.id == product_id)
-    )
+SORT_COLUMNS = {
+    "sku": Product.sku,
+    "name": Product.name,
+    "location": Location.code,
+    "unit_price": Product.unit_price,
+    "quantity": Product.quantity,
+    "reorder_level": Product.reorder_level,
+}
 
 
 @app.get("/products", response_model=list[ProductOut])
@@ -221,9 +221,6 @@ def list_products(
     return db.scalars(stmt).all()
 
 
-
-
-
 @app.get("/products/{product_id}", response_model=ProductOut)
 def get_product(
     product_id: int,
@@ -249,7 +246,7 @@ def create_product(
     product = Product(**data.model_dump(), created_by=manager.id)
     db.add(product)
     try:
-        db.flush()
+        db.flush()  
         if data.quantity > 0:
             db.add(
                 StockMovement(
@@ -265,8 +262,6 @@ def create_product(
         db.rollback()
         raise HTTPException(409, "Could not save product (integrity error)")
     return load_product(db, product.id)
-
-
 
 
 @app.put("/products/{product_id}", response_model=ProductOut)
@@ -317,17 +312,6 @@ def delete_product(
     return Response(status_code=204)
 
 
-
-
-
-def load_movement(db: Session, movement_id: int) -> StockMovement | None:
-    return db.scalar(
-        select(StockMovement)
-        .options(joinedload(StockMovement.product), joinedload(StockMovement.user))
-        .where(StockMovement.id == movement_id)
-    )
-
-
 @app.get("/movements", response_model=list[MovementOut])
 def list_movements(
     product_id: int | None = None,
@@ -345,7 +329,6 @@ def list_movements(
         stmt = stmt.where(StockMovement.movement_type == movement_type)
     stmt = stmt.order_by(StockMovement.id.desc()).limit(max(1, min(limit, 500)))
     return db.scalars(stmt).all()
-
 
 
 @app.post("/movements", response_model=MovementOut, status_code=201)
@@ -381,8 +364,6 @@ def record_movement(
         db.rollback()
         raise HTTPException(409, "Could not record movement (integrity error)")
     return load_movement(db, movement.id)
-
-
 
 
 @app.get("/reports/summary")
