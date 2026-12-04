@@ -1,4 +1,5 @@
 # Warehouse Management System
+url : http://warehouse-webapp-env.eba-vxgitzng.us-east-1.elasticbeanstalk.com/
 
 **B9IS123 — Programming for Information Systems**
 Student: [Your Name] — [Student Number]
