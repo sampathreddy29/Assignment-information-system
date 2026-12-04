@@ -1,7 +1,9 @@
 
 from contextlib import asynccontextmanager
 from typing import Literal
-
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
+from pathlib import Path
 from fastapi import Depends, FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func, or_, select
@@ -430,3 +432,18 @@ def summary_report(db: Session = Depends(get_db), _m: User = Depends(require_man
             for p in low_stock
         ],
     }
+
+
+
+
+STATIC_DIR = Path(__file__).parent / "static"
+
+app.mount(
+    "/assets",
+    StaticFiles(directory=STATIC_DIR / "assets"),
+    name="assets"
+)
+
+@app.get("/{full_path:path}")
+async def serve_react(full_path: str):
+    return FileResponse(STATIC_DIR / "index.html")
