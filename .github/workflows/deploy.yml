@@ -9,7 +9,6 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 concurrency:
   group: warehouse-webapp-deployment
@@ -84,18 +83,17 @@ jobs:
           name: warehouse-deployment-package
           path: .
 
+      # AWS authentication using Access Keys
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: arn:aws:iam::195710497857:role/my-role
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: us-east-1
 
-      - name: Get AWS account ID
-        id: account
+      - name: Verify AWS authentication
         run: |
-          aws sts get-caller-identity \
-            --query Account \
-            --output text
+          aws sts get-caller-identity
 
       - name: Upload package to S3
         run: |
