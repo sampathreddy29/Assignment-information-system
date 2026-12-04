@@ -5,3 +5,5 @@ pydantic==2.14.4
 pyjwt==2.9.0
 python-multipart==0.0.12
 
+pytest
+httpx
