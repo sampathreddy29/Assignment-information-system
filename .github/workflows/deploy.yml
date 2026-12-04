@@ -1,5 +1,5 @@
 
-name: Build and Deploy Warehouse Webapp
+name: Warehouse Webapp CI/CD
 
 on:
   push:
@@ -15,22 +15,17 @@ concurrency:
   group: warehouse-webapp-deployment
   cancel-in-progress: false
 
-env:
-  AWS_REGION: us-east-1
-  EB_APPLICATION_NAME: warehouse-webapp
-  EB_ENVIRONMENT_NAME: Warehouse-webapp-env
-
 jobs:
-  build-and-deploy:
-    name: Build and Deploy to Elastic Beanstalk
+
+  # STAGE 1: BUILD
+  build:
+    name: Build React and FastAPI
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Checkout source code
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # 2. Setup Node.js
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -38,33 +33,28 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      # 3. Install frontend dependencies
       - name: Install frontend dependencies
         working-directory: frontend
         run: npm ci
 
-      # 4. Build React application
       - name: Build React application
         working-directory: frontend
         run: npm run build
 
-      # 5. Copy React build into FastAPI static folder
-      - name: Prepare backend static files
+      - name: Copy React build into FastAPI
         run: |
           mkdir -p backend/static
           rm -rf backend/static/*
           cp -r frontend/dist/. backend/static/
 
-      # 6. Verify deployment files
-      - name: Verify backend deployment files
+      - name: Verify backend files
         run: |
           test -f backend/main.py
           test -f backend/requirements.txt
           test -f backend/Procfile
           test -f backend/static/index.html
 
-      # 7. Create deployment ZIP
-      - name: Package application
+      - name: Create deployment ZIP
         run: |
           cd backend
           zip -r ../deployment.zip . \
@@ -74,61 +64,76 @@ jobs:
             -x "*.pyc" \
             -x ".git/*"
 
-      # 8. Configure AWS authentication using GitHub OIDC
+      - name: Upload deployment artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: warehouse-deployment-package
+          path: deployment.zip
+          retention-days: 1
+
+  # STAGE 2: DEPLOY
+  deploy:
+    name: Deploy to AWS Elastic Beanstalk
+    runs-on: ubuntu-latest
+    needs: build
+
+    steps:
+      - name: Download deployment artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: warehouse-deployment-package
+          path: .
+
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
+          aws-region: us-east-1
 
-      # 9. Get AWS account ID
       - name: Get AWS account ID
-        id: aws-account
+        id: account
+        run: |
+          aws sts get-caller-identity \
+            --query Account \
+            --output text
+
+      - name: Upload package to S3
         run: |
           ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
-          echo "account_id=$ACCOUNT_ID" >> "$GITHUB_OUTPUT"
-
-      # 10. Upload deployment package to Elastic Beanstalk S3 bucket
-      - name: Upload deployment package
-        run: |
-          S3_BUCKET="elasticbeanstalk-${AWS_REGION}-${{ steps.aws-account.outputs.account_id }}"
           VERSION_LABEL="warehouse-${GITHUB_SHA::7}-${GITHUB_RUN_NUMBER}"
+          S3_BUCKET="elasticbeanstalk-us-east-1-${ACCOUNT_ID}"
           S3_KEY="deployments/${VERSION_LABEL}.zip"
 
           aws s3 cp deployment.zip "s3://${S3_BUCKET}/${S3_KEY}"
 
-          echo "S3_BUCKET=$S3_BUCKET" >> "$GITHUB_ENV"
-          echo "S3_KEY=$S3_KEY" >> "$GITHUB_ENV"
-          echo "VERSION_LABEL=$VERSION_LABEL" >> "$GITHUB_ENV"
+          echo "VERSION_LABEL=${VERSION_LABEL}" >> "$GITHUB_ENV"
+          echo "S3_BUCKET=${S3_BUCKET}" >> "$GITHUB_ENV"
+          echo "S3_KEY=${S3_KEY}" >> "$GITHUB_ENV"
 
-      # 11. Create Elastic Beanstalk application version
       - name: Create Elastic Beanstalk application version
         run: |
           aws elasticbeanstalk create-application-version \
-            --application-name "$EB_APPLICATION_NAME" \
+            --application-name warehouse-webapp \
             --version-label "$VERSION_LABEL" \
             --description "GitHub Actions deployment ${GITHUB_SHA}" \
-            --source-bundle S3Bucket="$S3_BUCKET",S3Key="$S3_KEY" \
+            --source-bundle "S3Bucket=${S3_BUCKET},S3Key=${S3_KEY}" \
             --process
 
-      # 12. Deploy application version to environment
       - name: Deploy to Elastic Beanstalk
         run: |
           aws elasticbeanstalk update-environment \
-            --application-name "$EB_APPLICATION_NAME" \
-            --environment-name "$EB_ENVIRONMENT_NAME" \
+            --application-name warehouse-webapp \
+            --environment-name Warehouse-webapp-env \
             --version-label "$VERSION_LABEL"
 
-      # 13. Wait for deployment to finish
       - name: Wait for deployment
         run: |
           aws elasticbeanstalk wait environment-updated \
-            --environment-names "$EB_ENVIRONMENT_NAME"
+            --environment-names Warehouse-webapp-env
 
-      # 14. Display deployment details
-      - name: Deployment completed
+      - name: Verify deployment
         run: |
           aws elasticbeanstalk describe-environments \
-            --environment-names "$EB_ENVIRONMENT_NAME" \
+            --environment-names Warehouse-webapp-env \
             --query 'Environments[0].[EnvironmentName,Status,Health,CNAME]' \
             --output table
