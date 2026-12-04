@@ -1,16 +1,6 @@
 # Warehouse Management System
 url : http://warehouse-webapp-env.eba-vxgitzng.us-east-1.elasticbeanstalk.com/
 
-**B9IS123 — Programming for Information Systems**
-Student: [Your Name] — [Student Number]
-Programme: 2526_TMD1
-Lecturer: Paul Laird
-
-By submitting this assignment, I confirm that this is all my own work, that any sources used have been referenced, that I have followed the Generative AI instructions in the brief, and that I understand the college's academic integrity rules.
-
----
-
-## What this is
 
 A warehouse management information system for a small hardware retailer. Staff record what comes in and goes out, and a manager can see what stock is running low before it runs out. The system replaces the paper/spreadsheet tracking a small shop would normally use.
 
